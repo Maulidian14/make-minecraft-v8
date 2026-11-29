@@ -1,0 +1,6 @@
+[
+  { "name": "1-hollow.jpg", "query": "?shot=world", "about": "The hollow from the floor: trees, floating islets, the ceiling island above, HUD with shards, score, clock and flux." },
+  { "name": "2-build.jpg", "query": "?shot=build", "about": "A block mined out of the ground and seven placed back: the aim outline, the ghost placement, hotbar counts and toasts." },
+  { "name": "3-flip.jpg", "query": "?shot=flip", "about": "Gravity inverted: standing on the ceiling island's underside, hanging trees below it, the floor far beneath, flux draining." },
+  { "name": "4-title.jpg", "query": "?shot=title", "about": "Title screen over the live hollow: name, pitch, controls, best score and the start button." }
+]

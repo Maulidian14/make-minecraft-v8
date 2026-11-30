@@ -1,6 +1,8 @@
-// Seeded randomness: mulberry32 for the generator's own choices, and a small value-noise field
-// with fractal layers for the hollow's terrain. A seed reproduces a whole world, which is what
-// makes the screenshot scenes repeatable.
+// Seeded randomness: mulberry32 for the generator, and a value-noise field with fractal layers for
+// the terrain. A seed reproduces a whole world, which is what makes the staged frames repeatable.
+
+/** A golden-ratio odd constant: two seeds a step apart must not share a lattice. */
+const SEED_MIX = 0x9e3779b9;
 
 export function createRandom(seed) {
   let a = seed | 0;
@@ -16,7 +18,7 @@ export function createRandom(seed) {
 export function createNoise(seed) {
   const table = new Uint8Array(256);
   for (let i = 0; i < 256; i += 1) table[i] = i;
-  const random = createRandom((seed ^ 0x9e3779b9) | 0);
+  const random = createRandom((seed ^ SEED_MIX) | 0);
   for (let i = 255; i > 0; i -= 1) {
     const j = Math.floor(random() * (i + 1));
     const swap = table[i];
@@ -41,9 +43,13 @@ export function createNoise(seed) {
     return (top + (bottom - top) * sy) * 2 - 1;
   }
 
-  /** Three layers of noise, each finer and quieter: rolling ground rather than one smooth hill. */
+  /** Three noise layers, each finer and quieter; the weights sum to one, so the result stays in [-1, 1]. */
   function fbm(x, y) {
-    return noise(x, y) * 0.62 + noise(x * 2.13 + 17.3, y * 2.13 - 9.1) * 0.26 + noise(x * 4.31 - 5.7, y * 4.31 + 21.9) * 0.12;
+    const fineX = x * 2.13 + 17.3;
+    const fineY = y * 2.13 - 9.1;
+    const finerX = x * 4.31 - 5.7;
+    const finerY = y * 4.31 + 21.9;
+    return noise(x, y) * 0.62 + noise(fineX, fineY) * 0.26 + noise(finerX, finerY) * 0.12;
   }
 
   return { noise, fbm };

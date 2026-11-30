@@ -74,12 +74,12 @@ export function createFx() {
   }
 
   /**
-   * Gravity turned over: fifty shard-coloured lights thrown off a point. The ring starts at head
-   * height, clear of the lens, so the burst reads as light in the air and never as a white-out.
+   * Gravity turned over: fifty-odd dim shard-coloured lights off a point, clear of the lens. They are
+   * many and weak because additive light piles up where they overlap, and a burst should not white out.
    */
   function flipBurst(x, y, z, inverted) {
     const color = inverted ? [0.78, 0.62, 1.0] : [0.49, 0.96, 1.0];
-    for (let i = 0; i < 46; i += 1) {
+    for (let i = 0; i < 52; i += 1) {
       const angle = rnd() * Math.PI * 2;
       const radius = 1.8 + rnd() * 3.4;
       addGlow(
@@ -89,7 +89,7 @@ export function createFx() {
         color,
         0.26 + rnd() * 0.3,
         0.26 + rnd() * 0.26,
-        0.8,
+        0.62,
       );
     }
     for (let i = 0; i < 10; i += 1) addBit(x, y, z, color, 2.8, 0.1);

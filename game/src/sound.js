@@ -6,6 +6,12 @@ let master = null;
 let noiseBuffer = null;
 let muted = false;
 
+/** How loud the mix sits under everything else the browser may be playing. */
+const LEVEL = 0.22;
+
+/** One second of noise, shared by every thud and whoosh, is enough for the longest of them. */
+const NOISE_SECONDS = 0.6;
+
 function ensure() {
   if (muted) return null;
   if (!context) {
@@ -13,9 +19,9 @@ function ensure() {
     if (!AudioCtor) return null;
     context = new AudioCtor();
     master = context.createGain();
-    master.gain.value = 0.22;
+    master.gain.value = LEVEL;
     master.connect(context.destination);
-    const frames = Math.floor(context.sampleRate * 0.6);
+    const frames = Math.floor(context.sampleRate * NOISE_SECONDS);
     noiseBuffer = context.createBuffer(1, frames, context.sampleRate);
     const channel = noiseBuffer.getChannelData(0);
     for (let i = 0; i < frames; i += 1) channel[i] = Math.random() * 2 - 1;
@@ -31,7 +37,8 @@ export function unlockAudio() {
 
 export function toggleMute() {
   muted = !muted;
-  if (master) master.gain.value = muted ? 0 : 0.22;
+  // Ramp, never jump: a step in gain clicks on the tail of whatever is playing.
+  if (master && context) master.gain.setTargetAtTime(muted ? 0 : LEVEL, context.currentTime, 0.02);
   return muted;
 }
 

@@ -1,6 +1,6 @@
-// The game's own block art: twenty 32x32 tiles painted pixel by pixel at load time, so the whole
-// look is procedural and the entry ships no image files. Floor tiles are warm noon daylight,
-// ceiling tiles are cold violet and teal, and the beacon is the only hot amber in the world.
+// The game's own block art: 21 tiles of 32x32 painted pixel by pixel at load, so the whole look is
+// procedural and the entry ships no image. Floor tiles are warm noon daylight, ceiling tiles cold
+// violet and teal, and the beacon the only hot amber in the world.
 import { PALETTE, TILE_COUNT, TILE_SIZE } from './config.js';
 import { createRandom } from './random.js';
 
@@ -329,6 +329,10 @@ export function createTextureLayers() {
     grassTop, grassSide, dirt, stone, deep, logSide, logTop, leaf, shard, ash, moss, mossSide,
     basalt, amethyst, crystal, vine, water, beacon, beaconLit, pine, rimeLeaf,
   ];
+  // A missing painter would shift every later layer and paint the wrong block, silently: refuse it.
+  if (painters.length !== TILE_COUNT) {
+    throw new Error(`textures: ${painters.length} painters for ${TILE_COUNT} tile layers`);
+  }
   const layers = painters.map((paint, i) => tile(0x51f3 + i * 977, paint));
   return { layers, count: TILE_COUNT, size: SIZE };
 }

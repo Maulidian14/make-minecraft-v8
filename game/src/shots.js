@@ -1,7 +1,7 @@
-// The scenes behind ?shot=title|world|build|flip. Each one plays the real rules from a fixed seed:
-// the explorer settles under gravity, blocks are dug and built through the same world and pack calls
-// the mouse uses, and the inversion is the game's own flip. The camera is fixed, the animation clock
-// is fixed and the particle dice are seeded, so every run paints the same four posters.
+// The scenes behind ?shot=title|world|build|flip. Each plays the real rules from a fixed seed: the
+// explorer settles under gravity, blocks go through the same world and pack calls the mouse uses,
+// and the inversion is the game's own flip. Camera, clock and particle dice are fixed, so every run
+// paints the same four posters.
 import { AIR, AMETHYST, ASH, BLOCKS, DIRT, FOG, GRASS, LEAF, MOSS, PLAYER, RIME, STONE, VINE, WOOD, WORLD } from './config.js';
 import { hexToRgb } from './fx.js';
 import { MODE_PLAY } from './game.js';
@@ -139,7 +139,12 @@ function sceneBuild(game, fx) {
   game.begin(7717);
   settle(game, 0.6);
   const world = game.world;
-  const shard = world.worldState.heroShard;
+  // The ceiling cell the stair climbs toward; a seed without one falls back above the middle.
+  const shard = world.worldState.heroShard ?? {
+    x: Math.round(world.width / 2) + 8,
+    y: 42,
+    z: Math.round(world.depth / 2) + 3,
+  };
   const WX = world.width;
   const ground = (x, z) => world.worldState.floorY[z * WX + x];
 
@@ -213,7 +218,8 @@ function sceneBuild(game, fx) {
     const x = baseX + stepX * i;
     const z = baseZ + stepZ * i;
     const y = baseY + i;
-    const id = materials[i - 1];
+    // The material run repeats if the stair is ever made longer than the palette of blocks.
+    const id = materials[(i - 1) % materials.length];
     if (!world.place(x, y, z, id)) continue;
     game.run.placed += 1;
     placed.push({ x, y, z });

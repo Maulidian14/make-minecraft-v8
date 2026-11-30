@@ -1,6 +1,6 @@
 [
-  { "name": "1-hollow.jpg", "query": "?shot=world", "about": "The cover: the floor world's valley under a second world overhead, the amber beacon lit on its left third, hanging vines and shards in the ceiling, a pine trunk framing the right edge." },
-  { "name": "2-build.jpg", "query": "?shot=build", "about": "Six blocks placed as a rising stair toward the ceiling, the wireframe ghost on the next step under the crosshair, hotbar counts and the placed-block toast." },
-  { "name": "3-flip.jpg", "query": "?shot=flip", "about": "Gravity inverted: the player stands on the ceiling's underside, shard particles still in the air, the beacon and the floor far below, flux draining in its warning colour." },
-  { "name": "4-title.jpg", "query": "?shot=title", "about": "Title screen over the live hollow: the name, the beacon pitch, the controls and the start button, with the beacon standing in the middle of the frame." }
+  { "name": "1-hollow.jpg", "query": "?shot=world", "about": "The cover. The hollow seen from the spur's tip: the floor valley below, a second world of violet basalt hanging overhead, and the amber beacon standing lit on the left third while a pine trunk frames the right edge." },
+  { "name": "2-build.jpg", "query": "?shot=build", "about": "Building toward the ceiling. Six placements climb in a stair of timber, amethyst and stone, the wireframe ghost sits on the next step under the crosshair, and the hotbar counts what the climb has left." },
+  { "name": "3-flip.jpg", "query": "?shot=flip", "about": "Gravity inverted. The explorer stands on the ceiling's rime underside in a wash of violet shard light, the beacon and the floor far below, and the flux bar draining in its warning colour." },
+  { "name": "4-title.jpg", "query": "?shot=title", "about": "The title screen over a live frame of the hollow: the name, the beacon pitch, the full control list and the start button, with the goal's lit capital in the middle distance." }
 ]

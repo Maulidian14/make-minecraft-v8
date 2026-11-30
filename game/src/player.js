@@ -1,9 +1,11 @@
-// The explorer: a box with a camera that walks, jumps and hangs in a voxel grid. Gravity points
-// along `gravityDir` (-1 down, +1 up); landing means hitting a solid face on that side, so the same
-// body walks the floor's grass and the ceiling's moss without a special case. Collisions are
-// resolved one axis at a time, with the move split into small substeps so a fast fall cannot
-// tunnel through a block.
+// The explorer: a box that walks, jumps and hangs in a voxel grid. Gravity points along `gravityDir`
+// (-1 down, +1 up), and landing means hitting a solid face on that side, so one body walks both the
+// floor's grass and the ceiling's moss. Collisions go one axis at a time in small substeps, so a
+// fast fall cannot tunnel through a block.
 import { PLAYER } from './config.js';
+
+/** The longest distance one collision substep may cover, in blocks: shorter than a block, so no fall tunnels. */
+const SUBSTEP = 0.3;
 
 export function createPlayer(world) {
   const W = PLAYER.width;
@@ -50,6 +52,7 @@ export function createPlayer(world) {
     body.gravityDir = -1;
     body.yaw = 0;
     body.pitch = 0;
+    body.sprinting = false;
   }
 
   /** Move along one axis, stopping flush against the block face that stopped it. */
@@ -126,7 +129,7 @@ export function createPlayer(world) {
     let dy = body.vy * dt;
     let dz = body.vz * dt;
     const longest = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz));
-    const steps = Math.min(5, Math.max(1, Math.ceil(longest / 0.3)));
+    const steps = Math.min(5, Math.max(1, Math.ceil(longest / SUBSTEP)));
     for (let i = 0; i < steps; i += 1) {
       slide(0, dx / steps);
       slide(2, dz / steps);
@@ -171,6 +174,7 @@ export function createPlayer(world) {
     body.vy = 0;
   }
 
+  /** Move the body without its motion, or its claim to be standing on something. */
   function teleport(x, y, z) {
     body.x = x;
     body.y = y;
@@ -178,6 +182,8 @@ export function createPlayer(world) {
     body.vx = 0;
     body.vy = 0;
     body.vz = 0;
+    body.onGround = false;
+    body.sprinting = false;
   }
 
   return { body, spawn, update, eye, look, lookAt, reaches, overlapsBlock, flip, teleport, blocked };

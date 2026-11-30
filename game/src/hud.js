@@ -71,6 +71,10 @@ export function createHud() {
     return `rgb(${channel(1)}, ${channel(3)}, ${channel(5)})`;
   }
 
+  // Every live toast's timers, so clearing the stack (a new run, a staged screenshot) cannot be
+  // followed by a timer waking up to touch a node that is already gone.
+  const toastTimers = new Set();
+
   function toast({ text, kind = 'info', life = 2.6 }) {
     if (!text) return;
     const node = document.createElement('div');
@@ -78,13 +82,21 @@ export function createHud() {
     node.textContent = text;
     el.toasts.append(node);
     while (el.toasts.children.length > 2) el.toasts.firstChild.remove();
-    window.setTimeout(() => {
+    const fade = window.setTimeout(() => {
+      toastTimers.delete(fade);
       node.classList.add('out');
-      window.setTimeout(() => node.remove(), 320);
+      const gone = window.setTimeout(() => {
+        toastTimers.delete(gone);
+        node.remove();
+      }, 320);
+      toastTimers.add(gone);
     }, life * 1000);
+    toastTimers.add(fade);
   }
 
   function clearToasts() {
+    for (const timer of toastTimers) window.clearTimeout(timer);
+    toastTimers.clear();
     el.toasts.replaceChildren();
   }
 

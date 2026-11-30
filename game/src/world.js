@@ -1,11 +1,10 @@
 // The block grid of a hollow: a warm floor island shaped into a valley, a hill and a cliff, a cold
-// basalt ceiling island hanging above it, floating islets between them, trees on both surfaces,
-// the landmarks of landmarks.js, buried and hanging lumen shards, and pockets of ash. Reads, writes,
-// digs, places, the voxel ray under the crosshair, the twist's gravity-driven ash, and the chunk
-// list the mesher rebuilds.
+// basalt ceiling island above it, islets between them, trees, the landmarks of landmarks.js, buried
+// and hanging shards, and pockets of ash. Reads, writes, digs, places, the voxel ray under the
+// crosshair, the gravity-driven ash, and the chunk list the mesher rebuilds.
 import {
   AIR, AMETHYST, ASH, BASALT, BEACON_LIT, BEACON_STONE, BLOCKS, DEEP, DIRT, GRASS, LEAF, MOSS, PINE, RIME,
-  SHARD, SHARDS, STONE, WOOD, WORLD,
+  SHARD, SHARDS, SITES, STONE, WOOD, WORLD,
 } from './config.js';
 import { createLandmarks } from './landmarks.js';
 import { createNoise, createRandom } from './random.js';
@@ -41,8 +40,9 @@ export function createWorld() {
   const solidAt = (x, y, z) => BLOCKS[get(x, y, z)].solid;
 
   function markDirty(x, z) {
-    const cx = x >> 4;
-    const cz = z >> 4;
+    // Offsets are derived from the configured chunk size, never from an assumed power of two.
+    const cx = Math.floor(x / CH);
+    const cz = Math.floor(z / CH);
     dirty.add(cz * chunksX + cx);
     if (x % CH === 0 && cx > 0) dirty.add(cz * chunksX + cx - 1);
     if (x % CH === CH - 1 && cx < chunksX - 1) dirty.add(cz * chunksX + cx + 1);
@@ -192,7 +192,7 @@ export function createWorld() {
     }
 
     // Stalactites: an irregular underside so the ceiling reads as a roof, not as a field.
-    for (let i = 0; i < 700; i += 1) {
+    for (let i = 0; i < SITES.stalactites; i += 1) {
       const x = Math.floor(random() * WX);
       const z = Math.floor(random() * WZ);
       const under = state.ceilY[z * WX + x];
@@ -205,7 +205,7 @@ export function createWorld() {
     }
 
     // Floating islets in the hollow: little ceiling fragments to hop between, or under.
-    for (let i = 0; i < 10; i += 1) {
+    for (let i = 0; i < SITES.islets; i += 1) {
       const angle = random() * Math.PI * 2;
       const radius = 9 + random() * 23;
       const ix = Math.round(cx + Math.cos(angle) * radius);
@@ -266,7 +266,7 @@ export function createWorld() {
 
     // Trees: tall pines, broad canopies and shrubs, in a rhythm rather than a uniform scatter.
     let planted = 0;
-    for (let tries = 0; tries < 900 && planted < 20; tries += 1) {
+    for (let tries = 0; tries < SITES.treesTries && planted < SITES.trees; tries += 1) {
       const x = 8 + Math.floor(random() * (WX - 16));
       const z = 8 + Math.floor(random() * (WZ - 16));
       const top = state.floorY[z * WX + x];
@@ -275,7 +275,7 @@ export function createWorld() {
       if (plantTree(x, top, z, 1, random, kind)) planted += 1;
     }
     planted = 0;
-    for (let tries = 0; tries < 800 && planted < 12; tries += 1) {
+    for (let tries = 0; tries < SITES.ceilingTreesTries && planted < SITES.ceilingTrees; tries += 1) {
       const x = 8 + Math.floor(random() * (WX - 16));
       const z = 8 + Math.floor(random() * (WZ - 16));
       const under = state.ceilY[z * WX + x];
@@ -336,7 +336,7 @@ export function createWorld() {
     }
 
     // Pockets of ash on the floor: they pour toward whatever the gravity calls down.
-    for (let patch = 0; patch < 7; patch += 1) {
+    for (let patch = 0; patch < SITES.ashPockets; patch += 1) {
       const x = 12 + Math.floor(random() * (WX - 24));
       const z = 12 + Math.floor(random() * (WZ - 24));
       if (!state.floorY[z * WX + x]) continue;
@@ -354,7 +354,8 @@ export function createWorld() {
     }
 
     state.spawn = { x: spawnX, z: spawnZ };
-    state.heroShard = { x: heroX, y: heroUnder - 1, z: heroZ };
+    // The hero shard is only a real cell when there was a ceiling above it to hang from.
+    state.heroShard = heroUnder ? { x: heroX, y: heroUnder - 1, z: heroZ } : null;
     for (let cz2 = 0; cz2 < chunksZ; cz2 += 1) for (let cx2 = 0; cx2 < chunksX; cx2 += 1) dirty.add(cz2 * chunksX + cx2);
   }
 

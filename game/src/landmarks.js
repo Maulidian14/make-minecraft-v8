@@ -1,7 +1,6 @@
-// The hollow's destinations, stamped into the block grid after the terrain: the beacon and its
-// twelve light segments, the stone arch, the ruined tower, the vista spur, the crystal clusters,
-// the water pools, the boulders and the ceiling's hanging vines. Each one is a place you can walk
-// to and see the next from, and each is fixed by the seed.
+// The hollow's destinations, stamped into the grid after the terrain: the beacon and its twelve light
+// segments, the stone arch, the ruined tower, the vista spur, the crystal clusters, the pools, the
+// boulders and the ceiling's vines. Each is a place you can walk to and sight the next from.
 import {
   AIR, AMETHYST, BASALT, BEACON, BEACON_STONE, CRYSTAL, MOSS, SHARDS, SITES, STONE, VINE, WATER, WORLD,
 } from './config.js';
@@ -152,8 +151,10 @@ export function createLandmarks(world, random) {
     const top = ground(edge - 1, sz) + SITES.spurHeight;
     const x0 = edge - 1;
     const x1 = Math.min(WX - 2, edge + SITES.spurReach);
+    // Near the world's edge the spur can be clamped to a single column; the taper must still resolve.
+    const span = Math.max(1, x1 - x0);
     for (let x = x0; x <= x1; x += 1) {
-      const t = (x - x0) / (x1 - x0);
+      const t = (x - x0) / span;
       const half = t < 0.35 ? 3 : t < 0.75 ? 2 : 1;
       for (let dz = -half; dz <= half; dz += 1) {
         for (let y = top - 2; y <= top; y += 1) world.set(x, y, sz + dz, STONE);
@@ -191,8 +192,7 @@ export function createLandmarks(world, random) {
 
   function crystals() {
     const floorSpots = [[11, 3], [-12, 8], [9, -13], [22, 16], [-20, -17]];
-    floorSpots.forEach(([dx, dz], i) => {
-      if (i >= SITES.floorCrystals + 1) return;
+    floorSpots.slice(0, SITES.floorCrystals + 1).forEach(([dx, dz], i) => {
       const site = crystalCluster(cx + dx, cz + dz, 1, 1 + (i % 3));
       if (site) sites.crystals.push(site);
     });

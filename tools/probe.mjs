@@ -342,6 +342,7 @@ async function main() {
       console.log('logs:', JSON.stringify(client.logs.slice(0, 20), null, 2));
     } else {
       mkdirSync('screenshots', { recursive: true });
+      const shotBytes = [];
       await client.goto(`${ORIGIN}/`);
       await client.waitFor('Boolean(window.__hollowflip)');
       for (const shot of SHOTS) {
@@ -351,9 +352,15 @@ async function main() {
         await wait(250);
         const { data } = await client.send('Page.captureScreenshot', { format: 'jpeg', quality: 88 });
         const bytes = Buffer.from(data, 'base64');
+        // The scorer refuses a screenshot over 256 KiB or one that is not a real JPEG: catch it here.
+        if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw new Error(`${shot.name} is not a JPEG`);
+        if (bytes.length > 262144) throw new Error(`${shot.name} is ${bytes.length} bytes, over the 256 KiB cap`);
         writeFileSync(join('screenshots', shot.name), bytes);
+        shotBytes.push(bytes.length);
         console.log(`${shot.name}: ${bytes.length} bytes`);
       }
+      const total = shotBytes.reduce((sum, n) => sum + n, 0);
+      console.log(`screenshots: ${shotBytes.length} files, ${total} bytes (${(total / 1024).toFixed(0)} KiB)`);
       console.log('logs:', JSON.stringify(client.logs.slice(0, 40), null, 2));
     }
   } finally {

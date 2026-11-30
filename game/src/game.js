@@ -1,6 +1,6 @@
-// The rules of a run: the hollow, the explorer, the pack of blocks, the flux that holds you to the
-// ceiling, the shards, the score, and how a run is won (every shard) or lost (the void). One step
-// advances the explorer, the ash, the flux, the mining and building the mouse asked for.
+// The rules of a run: the hollow, the explorer, the pack, the flux that holds you to the ceiling, the
+// shards, the score, and the win (every shard) or the loss (the void). One step advances the explorer,
+// the ash, the flux and the mining and building the mouse asked for.
 import {
   AIR, BEACON, BLOCKS, FLIP, FLUX, FOG, HOTBAR, LEAF, PACK_MAX, PLAYER, SCORE, SAVE_KEY, SHARD, SHARDS, START_PACK, WORLD,
 } from './config.js';
@@ -301,6 +301,8 @@ export function createGame(fx) {
       build();
       placeTimer = 0.2;
     }
+    // A dug or placed block changes what is under the crosshair: re-read the ray before painting.
+    if ((controls.dig && mineTimer > 0) || (controls.place && placeTimer > 0)) updateAim();
 
     if (body.y < -6 || body.y > WORLD.y + 2) lose('The void swallowed you');
     updateCamera();

@@ -2,10 +2,17 @@
 // soft glow and debris billboards, and the wireframe of the block under the crosshair. No library,
 // no external texture: the block art is painted at load by textures.js.
 import { FOG, PLAYER, SKY, TILE_COUNT, TILE_SIZE } from './config.js';
+import { hexToRgb } from './fx.js';
 import { createMeshBuilder, meshChunk } from './mesh.js';
 import { createTextureLayers } from './textures.js';
 
 const MAX_QUADS = 65536;
+
+/** The sky's three colours, parsed once: the shader wants floats, not hex strings, every frame. */
+const SKY_COLORS = { band: hexToRgb(SKY.band), deep: hexToRgb(SKY.deep), upper: hexToRgb(SKY.upper) };
+
+/** One reusable vertex buffer for the crosshair outline: two boxes a frame must not allocate. */
+const BOX_DATA = new Float32Array(24 * 3);
 
 const CHUNK_VS = `#version 300 es
 layout(location = 0) in vec3 aPos;
@@ -244,10 +251,6 @@ const CUBE_CORNERS = [
 ];
 const CUBE_EDGES = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
 
-function hexToRgb(hex) {
-  return [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255];
-}
-
 export function createRenderer(canvas) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('HOLLOWFLIP needs WebGL2, which this browser did not provide.');
@@ -443,16 +446,16 @@ export function createRenderer(canvas) {
     gl.uniform1f(uniforms.sky.tanHalf, Math.tan(fov / 2));
     gl.uniform1f(uniforms.sky.aspect, aspect);
     gl.uniform1f(uniforms.sky.time, time);
-    gl.uniform3fv(uniforms.sky.band, hexToRgb(SKY.band));
-    gl.uniform3fv(uniforms.sky.deep, hexToRgb(SKY.deep));
-    gl.uniform3fv(uniforms.sky.upper, hexToRgb(SKY.upper));
+    gl.uniform3fv(uniforms.sky.band, SKY_COLORS.band);
+    gl.uniform3fv(uniforms.sky.deep, SKY_COLORS.deep);
+    gl.uniform3fv(uniforms.sky.upper, SKY_COLORS.upper);
     gl.bindVertexArray(skyVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return { forward, right, up };
   }
 
   function drawBox(x, y, z, color, alpha, expand) {
-    const data = new Float32Array(24 * 3);
+    const data = BOX_DATA;
     let p = 0;
     for (const [a, b] of CUBE_EDGES) {
       for (const corner of [CUBE_CORNERS[a], CUBE_CORNERS[b]]) {
@@ -487,10 +490,6 @@ export function createRenderer(canvas) {
     gl.drawArrays(gl.TRIANGLES, 0, count * 6);
   }
 
-  /**
-   * Paint one frame. `scene` is { world, camera: {x, y, z, yaw, pitch}, time, fx, selection }.
-   * `fx` supplies billboards; `selection` names the target block and the ghost placement cell.
-   */
   /** Rodrigues: rotate `vector` around the unit axis `axis` by `angle` radians, in place. */
   function rollVector(vector, axis, angle) {
     if (!angle) return vector;
@@ -506,6 +505,10 @@ export function createRenderer(canvas) {
     return vector;
   }
 
+  /**
+   * Paint one frame. `scene` is { world, camera: {x, y, z, yaw, pitch}, time, fx, selection }.
+   * `fx` supplies billboards; `selection` names the target block and the ghost placement cell.
+   */
   function draw(scene) {
     resize();
     const { world, camera, time, fx, selection } = scene;

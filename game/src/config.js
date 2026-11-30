@@ -121,8 +121,13 @@ export const SITES = {
   vineMax: 8,
   boulders: 26,
   trees: 20,
+  treesTries: 900,
   ceilingTrees: 12,
+  ceilingTreesTries: 800,
   pools: 2,
+  islets: 10,
+  stalactites: 700,
+  ashPockets: 7,
 };
 
 export const AIR = 0;

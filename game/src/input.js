@@ -5,6 +5,9 @@ export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
 export const ACTION_MUTE = 4;
 
+/** The four keys that pick a hotbar slot, in pack order. */
+const SLOT_KEY = /^Digit[1-4]$/;
+
 export function createInput(canvas) {
   const held = new Set();
   let locked = false;
@@ -18,8 +21,9 @@ export function createInput(canvas) {
   let flipLatch = false;
 
   const isTypingTarget = (event) => {
-    const tag = event.target && event.target.tagName;
-    return tag === 'INPUT' || tag === 'TEXTAREA';
+    const target = event.target;
+    const tag = target && target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || Boolean(target?.isContentEditable);
   };
 
   window.addEventListener('keydown', (event) => {
@@ -30,7 +34,7 @@ export function createInput(canvas) {
     }
     if (event.code === 'Escape' || event.code === 'KeyP') actions |= ACTION_PAUSE;
     if (event.code === 'KeyM' && !event.repeat) actions |= ACTION_MUTE;
-    if (/^Digit[1-4]$/.test(event.code)) slot = Number(event.code.slice(5)) - 1;
+    if (SLOT_KEY.test(event.code)) slot = Number(event.code.slice(5)) - 1;
     if (event.code === 'Tab') event.preventDefault();
     if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
     held.add(event.code);
@@ -45,6 +49,10 @@ export function createInput(canvas) {
 
   document.addEventListener('pointerlockchange', () => {
     locked = document.pointerLockElement === canvas;
+    // Motion measured while the pointer was free is not a look: it would snap the camera on relock.
+    dx = 0;
+    dy = 0;
+    wheel = 0;
     if (!locked) {
       digHeld = false;
       placeHeld = false;

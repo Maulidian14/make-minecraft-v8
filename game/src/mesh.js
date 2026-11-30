@@ -105,7 +105,10 @@ export function meshChunk(world, chunkX, chunkZ, builder) {
           const emit = block.emissive;
           for (let k = 0; k < 4; k += 1) {
             const corner = face.v[k];
-            const shade = face.shade * AO[occlusion(world, bx, by, bz, face, k)];
+            // Light-emitting blocks never sink into their darkest corner, though they keep the face
+            // shading and the tile's own texture: a beacon lit flat loses its braces and its facets.
+            const occlusionShade = AO[occlusion(world, bx, by, bz, face, k)];
+            const shade = face.shade * (emit > 0 ? Math.max(0.72, occlusionShade) : occlusionShade);
             builder.push([x + corner[0], y + corner[1], z + corner[2]], face.uv[k], layer, shade, emit, tint);
           }
         }

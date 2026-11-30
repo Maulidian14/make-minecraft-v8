@@ -6,12 +6,12 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** Each face: its normal, its four corners counter-clockwise from outside, their UVs, and its light. */
 const FACES = [
-  { n: [1, 0, 0], v: [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], uv: [[0, 0], [0, 1], [1, 1], [1, 0]], shade: 0.87, slot: 1 },
-  { n: [-1, 0, 0], v: [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]], uv: [[0, 0], [0, 1], [1, 1], [1, 0]], shade: 0.87, slot: 1 },
+  { n: [1, 0, 0], v: [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], uv: [[0, 0], [0, 1], [1, 1], [1, 0]], shade: 0.86, slot: 1 },
+  { n: [-1, 0, 0], v: [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]], uv: [[0, 0], [0, 1], [1, 1], [1, 0]], shade: 0.86, slot: 1 },
   { n: [0, 1, 0], v: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], uv: [[0, 0], [1, 0], [1, 1], [0, 1]], shade: 1.0, slot: 0 },
-  { n: [0, -1, 0], v: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], uv: [[0, 0], [1, 0], [1, 1], [0, 1]], shade: 0.64, slot: 2 },
-  { n: [0, 0, 1], v: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], uv: [[0, 0], [1, 0], [1, 1], [0, 1]], shade: 0.78, slot: 1 },
-  { n: [0, 0, -1], v: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], uv: [[0, 0], [1, 0], [1, 1], [0, 1]], shade: 0.78, slot: 1 },
+  { n: [0, -1, 0], v: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], uv: [[0, 0], [1, 0], [1, 1], [0, 1]], shade: 0.7, slot: 2 },
+  { n: [0, 0, 1], v: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], uv: [[0, 0], [1, 0], [1, 1], [0, 1]], shade: 0.79, slot: 1 },
+  { n: [0, 0, -1], v: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], uv: [[0, 0], [1, 0], [1, 1], [0, 1]], shade: 0.79, slot: 1 },
 ];
 
 const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
@@ -25,7 +25,7 @@ for (const face of FACES) {
   });
 }
 
-const AO = [0.56, 0.72, 0.88, 1.0];
+const AO = [0.62, 0.76, 0.9, 1];
 
 /** A stable 0..1 value per block, so two stone blocks never look quite identical. */
 function blockTint(x, y, z) {
@@ -102,7 +102,7 @@ export function meshChunk(world, chunkX, chunkZ, builder) {
           const bz = z + face.n[2];
           if (world.get(bx, by, bz) !== AIR) continue;
           const layer = block.tiles[face.slot];
-          const emit = block.emissive ? 1 : 0;
+          const emit = block.emissive;
           for (let k = 0; k < 4; k += 1) {
             const corner = face.v[k];
             const shade = face.shade * AO[occlusion(world, bx, by, bz, face, k)];

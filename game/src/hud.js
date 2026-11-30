@@ -26,9 +26,12 @@ export function createHud() {
     lockhint: $('lockhint'),
     fluxPanel: $('flux-panel'),
     fluxFill: $('flux-fill'),
+    fluxValue: $('flux-value'),
+    flash: $('flash'),
     toasts: $('toasts'),
     hotbar: $('hotbar'),
     titleBest: $('title-best'),
+    titleBestDot: $('title-best-dot'),
     screens: {
       title: $('screen-title'),
       paused: $('screen-paused'),
@@ -74,7 +77,7 @@ export function createHud() {
     node.className = `toast ${kind}`;
     node.textContent = text;
     el.toasts.append(node);
-    while (el.toasts.children.length > 4) el.toasts.firstChild.remove();
+    while (el.toasts.children.length > 2) el.toasts.firstChild.remove();
     window.setTimeout(() => {
       node.classList.add('out');
       window.setTimeout(() => node.remove(), 320);
@@ -114,10 +117,15 @@ export function createHud() {
     const mode = run.mode;
     const playing = mode === MODE_PLAY || mode === MODE_PAUSED;
     el.hud.classList.toggle('visible', playing);
+    const danger = run.flux <= FLUX.dangerAt;
     el.vignette.classList.toggle('inverted', playing && run.inverted);
+    el.vignette.classList.toggle('danger', playing && danger);
     el.lockhint.classList.toggle('hidden', !(mode === MODE_PLAY && !mouseLocked));
+    el.flash.style.opacity = (Math.max(0, Math.min(1, run.flash)) * 0.26).toFixed(3);
 
     for (const [name, node] of Object.entries(el.screens)) node.classList.toggle('hidden', name !== mode);
+    el.titleBest.classList.toggle('hidden', run.best <= 0);
+    el.titleBestDot.classList.toggle('hidden', run.best <= 0);
     el.titleBest.textContent = `best ${run.best.toLocaleString('en-US')}`;
 
     if (state.mode !== mode) {
@@ -130,8 +138,13 @@ export function createHud() {
 
     setNumber('shards', el.shards, String(run.shards));
     setNumber('score', el.score, run.score.toLocaleString('en-US'));
-    setNumber('best', el.best, `best ${run.best.toLocaleString('en-US')}`);
     setNumber('time', el.time, formatTime(run.time));
+    if (run.best > 0) {
+      setNumber('best', el.best, `best ${run.best.toLocaleString('en-US')}`);
+      el.best.classList.remove('hidden');
+    } else {
+      el.best.classList.add('hidden');
+    }
 
     const ratio = Math.max(0, Math.min(1, run.flux / FLUX.max));
     const width = `${(ratio * 100).toFixed(1)}%`;
@@ -139,8 +152,13 @@ export function createHud() {
       state.numbers.flux = width;
       el.fluxFill.style.width = width;
     }
-    el.fluxPanel.classList.toggle('inverted', run.inverted);
-    el.fluxPanel.classList.toggle('low', ratio < FLUX.lowAt / FLUX.max);
+    setNumber('fluxValue', el.fluxValue, String(Math.round(run.flux)));
+    const level = run.flux <= FLUX.dangerAt ? 'danger' : run.flux <= FLUX.warnAt ? 'warn' : 'ok';
+    if (state.numbers.fluxLevel !== level) {
+      state.numbers.fluxLevel = level;
+      el.fluxPanel.classList.toggle('warn', level === 'warn');
+      el.fluxPanel.classList.toggle('danger', level === 'danger');
+    }
 
     el.banner.classList.toggle('hidden', !(mode === MODE_PLAY && run.inverted));
 
@@ -155,7 +173,7 @@ export function createHud() {
       entry.slot.classList.toggle('active', i === run.slot && mode === MODE_PLAY);
     });
 
-    const shard = world.nearestShard(camera.x, camera.y, camera.z);
+    const shard = world.nearestShard(camera.x, camera.y, camera.z, game.player.body.gravityDir);
     if (shard) {
       const bearing = Math.atan2(shard.x + 0.5 - camera.x, -(shard.z + 0.5 - camera.z));
       let relative = bearing - camera.yaw;

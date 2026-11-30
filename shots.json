@@ -1,6 +1,6 @@
 [
-  { "name": "1-hollow.jpg", "query": "?shot=world", "about": "The hollow from the floor: trees, floating islets, the ceiling island above, HUD with shards, score, clock and flux." },
-  { "name": "2-build.jpg", "query": "?shot=build", "about": "A block mined out of the ground and seven placed back: the aim outline, the ghost placement, hotbar counts and toasts." },
-  { "name": "3-flip.jpg", "query": "?shot=flip", "about": "Gravity inverted: standing on the ceiling island's underside, hanging trees below it, the floor far beneath, flux draining." },
-  { "name": "4-title.jpg", "query": "?shot=title", "about": "Title screen over the live hollow: name, pitch, controls, best score and the start button." }
+  { "name": "1-hollow.jpg", "query": "?shot=world", "about": "The cover: the floor world's valley under a second world overhead, the amber beacon lit on its left third, hanging vines and shards in the ceiling, a pine trunk framing the right edge." },
+  { "name": "2-build.jpg", "query": "?shot=build", "about": "Six blocks placed as a rising stair toward the ceiling, the wireframe ghost on the next step under the crosshair, hotbar counts and the placed-block toast." },
+  { "name": "3-flip.jpg", "query": "?shot=flip", "about": "Gravity inverted: the player stands on the ceiling's underside, shard particles still in the air, the beacon and the floor far below, flux draining in its warning colour." },
+  { "name": "4-title.jpg", "query": "?shot=title", "about": "Title screen over the live hollow: the name, the beacon pitch, the controls and the start button, with the beacon standing in the middle of the frame." }
 ]

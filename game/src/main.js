@@ -94,6 +94,7 @@ function paint(time) {
     camera: game.camera,
     time,
     fx,
+    fog: game.fog,
     selection: game.run.mode === MODE_PLAY ? game.selection() : null,
   });
   hud.update(game, input.locked);
@@ -159,20 +160,22 @@ function runShot(name) {
   hud.clearToasts();
   for (const spec of result?.toasts ?? []) hud.toast(spec);
   hud.update(game, true);
+  // The clock is frozen, so repainting the same phase forever is safe: the scene settles over the
+  // first few frames and then holds still for capture.
   let painted = 0;
-  const still = (now) => {
-    const time = 12;
+  const still = () => {
+    requestAnimationFrame(still);
     renderer.draw({
       world: game.world,
       camera: game.camera,
-      time,
+      time: result?.time ?? 12,
       fx,
+      fog: game.fog,
       selection: game.run.mode === MODE_PLAY ? game.selection() : null,
     });
     hud.update(game, true);
     painted += 1;
-    if (painted < 3) requestAnimationFrame(still);
-    else window.__shotReady = true;
+    if (painted === 6) window.__shotReady = true;
   };
   requestAnimationFrame(still);
 }

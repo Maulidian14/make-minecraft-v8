@@ -7,13 +7,16 @@
 <link rel="icon" href="data:,">
 <style>
   :root {
-    --ink: #e9f1ff;
-    --dim: #94a7c4;
-    --cyan: #6ff0ff;
-    --amber: #ffd27a;
-    --violet: #ff8ae0;
-    --panel: rgba(11, 17, 30, 0.74);
-    --edge: rgba(140, 190, 240, 0.18);
+    --ink: #f2f5fa;
+    --dim: #93a6bd;
+    --cyan: #7cf5ff;
+    --amber: #ffd166;
+    --violet: #b49bff;
+    --teal: #46e6b0;
+    --warn: #ffb020;
+    --danger: #ff4d6d;
+    --panel: rgba(11, 10, 18, 0.72);
+    --edge: rgba(170, 200, 235, 0.18);
     --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
     --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
@@ -51,8 +54,24 @@
 
   #vignette.inverted {
     background:
-      radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 45%, rgba(46, 8, 46, 0.55) 100%),
-      linear-gradient(rgba(255, 138, 224, 0.05), rgba(0, 0, 0, 0));
+      radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 45%, rgba(38, 22, 74, 0.55) 100%),
+      linear-gradient(rgba(180, 155, 255, 0.05), rgba(0, 0, 0, 0));
+  }
+
+  #vignette.danger {
+    background:
+      radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 38%, rgba(120, 12, 30, 0.55) 100%),
+      radial-gradient(ellipse at 50% 50%, rgba(255, 77, 109, 0.16), rgba(0, 0, 0, 0) 62%);
+  }
+
+  /* The flip's screen flash: a short white-violet wash, never a full white-out. */
+  #flash {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.95), rgba(180, 155, 255, 0.6) 58%, rgba(110, 84, 216, 0.2) 100%);
+    mix-blend-mode: screen;
   }
 
   .hidden { display: none !important; }
@@ -116,8 +135,17 @@
     grid-template-columns: auto 1fr;
     grid-template-rows: auto auto;
     gap: 2px 12px;
-    padding: 12px 16px 12px 14px;
-    min-width: 190px;
+    padding: 11px 18px 11px 14px;
+    min-width: 208px;
+  }
+
+  .shard-panel .goal {
+    display: block;
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--amber);
+    margin-bottom: 1px;
   }
 
   .gem {
@@ -222,14 +250,13 @@
   /* toasts */
   #toasts {
     position: absolute;
-    left: 50%;
-    bottom: 122px;
-    transform: translateX(-50%);
+    left: 22px;
+    bottom: 96px;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: flex-start;
     gap: 6px;
-    width: 100%;
+    max-width: 34vw;
   }
 
   .toast {
@@ -321,7 +348,17 @@
     align-items: center;
     gap: 10px;
     padding: 10px 14px;
-    min-width: 240px;
+    min-width: 262px;
+  }
+
+  .flux-value {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--teal);
+    min-width: 30px;
+    text-align: right;
+    letter-spacing: 0.02em;
   }
 
   .flux-panel .label {
@@ -345,15 +382,17 @@
     inset: 0 auto 0 0;
     width: 100%;
     border-radius: 999px;
-    background: linear-gradient(90deg, #4fd3ff, #9df7ff);
-    box-shadow: 0 0 12px rgba(111, 240, 255, 0.6);
+    background: linear-gradient(90deg, #2bbd93, var(--teal));
+    box-shadow: 0 0 12px rgba(70, 230, 176, 0.55);
     transition: width 0.1s linear, background 0.3s ease;
   }
 
-  .flux-panel.inverted #flux-fill { background: linear-gradient(90deg, #ff8ae0, #ffc7a0); box-shadow: 0 0 14px rgba(255, 138, 224, 0.7); }
-  .flux-panel.low #flux-fill { background: linear-gradient(90deg, #ff6b6b, #ffb066); animation: fluxPulse 0.7s ease-in-out infinite; }
+  .flux-panel.warn #flux-fill { background: linear-gradient(90deg, #dd9614, var(--warn)); box-shadow: 0 0 12px rgba(255, 176, 32, 0.6); }
+  .flux-panel.warn .flux-value { color: var(--warn); }
+  .flux-panel.danger #flux-fill { background: linear-gradient(90deg, #d92c4c, var(--danger)); box-shadow: 0 0 16px rgba(255, 77, 109, 0.75); animation: fluxPulse 0.85s ease-in-out infinite; }
+  .flux-panel.danger .flux-value { color: var(--danger); }
 
-  @keyframes fluxPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+  @keyframes fluxPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.42; } }
 
   .key {
     display: inline-flex;
@@ -463,17 +502,20 @@
   }
 
   #screen-title {
-    background:
-      radial-gradient(ellipse at 50% 46%, rgba(6, 10, 19, 0.02) 0%, rgba(6, 10, 19, 0.42) 58%, rgba(3, 6, 12, 0.93) 100%);
+    background: radial-gradient(ellipse at 50% 48%, rgba(4, 7, 14, 0) 46%, rgba(4, 7, 14, 0.5) 100%);
   }
 
   .title-wrap {
-    width: min(860px, 92vw);
+    position: relative;
+    width: min(820px, 92vw);
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
     gap: 0;
+    padding: 26px 18px 22px;
+    border-radius: 36px;
+    background: radial-gradient(ellipse at 50% 52%, rgba(8, 11, 20, 0.62) 0%, rgba(8, 11, 20, 0.38) 58%, rgba(8, 11, 20, 0) 80%);
   }
 
   .brand {
@@ -535,20 +577,19 @@
   .controls-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px 26px;
-    margin: 22px 0 24px;
-    padding: 14px 22px;
-    border-radius: 14px;
-    border: 1px solid var(--edge);
-    background: rgba(9, 14, 26, 0.5);
-    backdrop-filter: blur(4px);
+    gap: 4px 22px;
+    margin: 18px 0 18px;
+    padding: 10px 18px;
+    border-radius: 12px;
+    border: 1px solid rgba(170, 200, 235, 0.14);
+    background: rgba(9, 14, 26, 0.34);
   }
 
   .control {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 11px;
+    gap: 7px;
+    font-size: 10px;
     letter-spacing: 0.06em;
     color: rgba(190, 210, 236, 0.8);
     white-space: nowrap;
@@ -599,14 +640,17 @@
 
   .btn.ghost:hover { background: rgba(255, 255, 255, 0.1); }
 
-  .title-foot {
+      .title-foot {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     align-items: center;
-    gap: 18px;
+    gap: 14px;
+    max-width: 100%;
     margin-top: 18px;
     font-family: var(--mono);
     font-size: 10px;
-    letter-spacing: 0.16em;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
     color: rgba(160, 190, 226, 0.6);
   }
@@ -705,13 +749,14 @@
 <body>
 <canvas id="game" aria-label="HOLLOWFLIP: a voxel sandbox in a hollow world where gravity can be inverted"></canvas>
 <div id="vignette"></div>
+<div id="flash"></div>
 
 <div id="hud">
   <div class="hud-top">
     <div class="panel shard-panel">
       <span class="gem" aria-hidden="true"></span>
       <span class="stat-value"><b id="hud-shards">0</b><em>/12</em></span>
-      <span class="stat-label">lumen shards</span>
+      <span class="stat-label goal">light the beacon</span>
       <span class="compass"><i id="hud-compass"></i><span id="hud-near">nearest —</span></span>
     </div>
     <div class="panel score-panel">
@@ -739,6 +784,7 @@
     <div class="panel flux-panel" id="flux-panel">
       <span class="label">FLUX</span>
       <div class="flux-track"><div id="flux-fill"></div></div>
+      <span class="flux-value" id="flux-value">100</span>
       <span class="key">E</span>
     </div>
     <div class="hotbar" id="hotbar"></div>
@@ -755,8 +801,7 @@
       <div class="brand">make.fun · vault 01</div>
       <h1>HOLLOWFLIP</h1>
       <p class="tagline">a voxel sandbox with two floors</p>
-      <p class="pitch">Twelve lumen shards hide in a hollow world — six buried in the floor, six hanging from the ceiling.
-        Press <b>E</b> to <i>invert gravity</i>, fall up and build along the ceiling before your flux runs out.</p>
+      <p class="pitch"><b>LIGHT THE BEACON</b> — 12 lumen shards, 2 gravities, one hollow world.</p>
       <div class="controls-grid">
         <div class="control"><kbd>W A S D</kbd> walk</div>
         <div class="control"><kbd>MOUSE</kbd> look</div>
@@ -770,11 +815,11 @@
       </div>
       <button id="btn-start" class="btn primary">Enter the hollow</button>
       <div class="title-foot">
-        <span id="title-best">best 0</span>
+        <span id="title-best" class="hidden">best 0</span>
+        <span id="title-best-dot" class="dot hidden"></span>
+        <span>runs offline</span>
         <span class="dot"></span>
-        <span>12 shards · 2 gravities</span>
-        <span class="dot"></span>
-        <span>no download, no network</span>
+        <span>original voxels, no download</span>
       </div>
     </div>
   </section>

@@ -1,7 +1,7 @@
 // The WebGL2 painter: a gradient sky with stars, the voxel chunks as one textured triangle soup,
 // soft glow and debris billboards, and the wireframe of the block under the crosshair. No library,
 // no external texture: the block art is painted at load by textures.js.
-import { PLAYER, SKY, TILE_COUNT, TILE_SIZE } from './config.js';
+import { FOG, PLAYER, SKY, TILE_COUNT, TILE_SIZE } from './config.js';
 import { createMeshBuilder, meshChunk } from './mesh.js';
 import { createTextureLayers } from './textures.js';
 
@@ -37,8 +37,7 @@ precision highp sampler2DArray;
 uniform sampler2DArray uTiles;
 uniform vec3 uEye;
 uniform vec3 uFogColor;
-uniform float uFogNear;
-uniform float uFogFar;
+uniform float uFogDensity;
 uniform float uTime;
 in vec3 vWorld;
 in vec2 vUv;
@@ -51,11 +50,15 @@ void main() {
   vec4 texel = texture(uTiles, vec3(vUv, vLayer));
   vec3 color = texel.rgb * vShade * vTint;
   if (vEmit > 0.5) {
-    float pulse = 0.86 + 0.14 * sin(uTime * 2.6 + vWorld.y * 0.7 + vWorld.x * 0.3);
-    color = mix(color, vec3(0.62, 1.0, 1.0), 0.28) * 1.5 * pulse;
+    float pulse = 0.85 + 0.15 * sin(uTime * 2.4 + vWorld.y * 0.7 + vWorld.x * 0.3);
+    vec3 glow = vec3(0.42, 0.95, 1.0);
+    if (vEmit > 1.5) glow = vec3(1.0, 0.72, 0.26);
+    if (vEmit > 2.5) glow = vec3(1.0, 0.90, 0.62);
+    if (vEmit > 3.5) glow = vec3(0.24, 0.94, 0.82);
+    color = mix(color, glow, 0.42) * (vEmit > 2.5 ? 1.45 : 1.22) * pulse;
   }
   float dist = distance(vWorld, uEye);
-  float fog = smoothstep(uFogNear, uFogFar, dist);
+  float fog = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
   outColor = vec4(mix(color, uFogColor, fog * 0.94), 1.0);
 }`;
 
@@ -260,8 +263,7 @@ export function createRenderer(canvas) {
       tiles: gl.getUniformLocation(chunkProgram, 'uTiles'),
       eye: gl.getUniformLocation(chunkProgram, 'uEye'),
       fogColor: gl.getUniformLocation(chunkProgram, 'uFogColor'),
-      fogNear: gl.getUniformLocation(chunkProgram, 'uFogNear'),
-      fogFar: gl.getUniformLocation(chunkProgram, 'uFogFar'),
+      fogDensity: gl.getUniformLocation(chunkProgram, 'uFogDensity'),
       time: gl.getUniformLocation(chunkProgram, 'uTime'),
     },
     sky: {
@@ -489,9 +491,25 @@ export function createRenderer(canvas) {
    * Paint one frame. `scene` is { world, camera: {x, y, z, yaw, pitch}, time, fx, selection }.
    * `fx` supplies billboards; `selection` names the target block and the ghost placement cell.
    */
+  /** Rodrigues: rotate `vector` around the unit axis `axis` by `angle` radians, in place. */
+  function rollVector(vector, axis, angle) {
+    if (!angle) return vector;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const dot = vector[0] * axis[0] + vector[1] * axis[1] + vector[2] * axis[2];
+    const cross = [
+      axis[1] * vector[2] - axis[2] * vector[1],
+      axis[2] * vector[0] - axis[0] * vector[2],
+      axis[0] * vector[1] - axis[1] * vector[0],
+    ];
+    for (let i = 0; i < 3; i += 1) vector[i] = vector[i] * cos + cross[i] * sin + axis[i] * dot * (1 - cos);
+    return vector;
+  }
+
   function draw(scene) {
     resize();
     const { world, camera, time, fx, selection } = scene;
+    const fog = scene.fog ?? FOG.floor;
     buildPending(world, chunks.size === 0 ? 40 : 3);
 
     const aspect = width / height;
@@ -501,11 +519,11 @@ export function createRenderer(canvas) {
     const dirY = Math.sin(camera.pitch);
     const dirZ = -Math.cos(camera.yaw) * cp;
     const right = [Math.cos(camera.yaw), 0, Math.sin(camera.yaw)];
-    const up = [
+    const up = rollVector([
       right[1] * dirZ - right[2] * dirY,
       right[2] * dirX - right[0] * dirZ,
       right[0] * dirY - right[1] * dirX,
-    ];
+    ], [dirX, dirY, dirZ], camera.roll ?? 0);
     lookAt(view, camera.x, camera.y, camera.z, dirX, dirY, dirZ, up[0], up[1], up[2]);
     multiply(viewProj, proj, view);
 
@@ -528,9 +546,8 @@ export function createRenderer(canvas) {
     gl.uniformMatrix4fv(uniforms.chunk.viewProj, false, viewProj);
     gl.uniform1i(uniforms.chunk.tiles, 0);
     gl.uniform3f(uniforms.chunk.eye, camera.x, camera.y, camera.z);
-    gl.uniform3fv(uniforms.chunk.fogColor, hexToRgb(SKY.fog));
-    gl.uniform1f(uniforms.chunk.fogNear, SKY.fogNear);
-    gl.uniform1f(uniforms.chunk.fogFar, SKY.fogFar);
+    gl.uniform3fv(uniforms.chunk.fogColor, hexToRgb(fog.color));
+    gl.uniform1f(uniforms.chunk.fogDensity, fog.density);
     gl.uniform1f(uniforms.chunk.time, time);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, tileTexture);

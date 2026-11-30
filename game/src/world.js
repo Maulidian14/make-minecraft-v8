@@ -1,11 +1,19 @@
-// The block grid of a hollow: a floor island with its own underside, a ceiling island hanging
-// above it, floating islets between them, trees on both surfaces, buried and hanging lumen shards,
-// and pockets of ash. Reads, writes, digs, places, the voxel ray under the crosshair, the twist's
-// gravity-driven ash, and the chunk list the mesher rebuilds.
+// The block grid of a hollow: a warm floor island shaped into a valley, a hill and a cliff, a cold
+// basalt ceiling island hanging above it, floating islets between them, trees on both surfaces,
+// the landmarks of landmarks.js, buried and hanging lumen shards, and pockets of ash. Reads, writes,
+// digs, places, the voxel ray under the crosshair, the twist's gravity-driven ash, and the chunk
+// list the mesher rebuilds.
 import {
-  AIR, ASH, BLOCKS, DEEP, DIRT, GRASS, LEAF, MOSS, SHARD, SHARDS, STONE, WOOD, WORLD,
+  AIR, AMETHYST, ASH, BASALT, BEACON_LIT, BEACON_STONE, BLOCKS, DEEP, DIRT, GRASS, LEAF, MOSS, PINE, RIME,
+  SHARD, SHARDS, STONE, WOOD, WORLD,
 } from './config.js';
+import { createLandmarks } from './landmarks.js';
 import { createNoise, createRandom } from './random.js';
+
+const smooth = (a, b, v) => {
+  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 export function createWorld() {
   const WX = WORLD.x;
@@ -22,6 +30,7 @@ export function createWorld() {
     ceilY: new Int16Array(WX * WZ),
     shards: [],
     ash: new Set(),
+    sites: null,
   };
   const dirty = new Set();
   let settleClock = 0;
@@ -51,30 +60,55 @@ export function createWorld() {
     markDirty(x, z);
   }
 
-  /** The top of the floor island in column (x, z), or -1 where the hollow opens to the void. */
-  function floorTop(x, z) {
-    for (let y = 38; y >= 0; y -= 1) if (solidAt(x, y, z)) return y;
-    return -1;
+  /** Dig one cell out; returns the block that was there, or AIR when the cell is already empty. */
+  function dig(x, y, z) {
+    const id = get(x, y, z);
+    if (id === AIR) return AIR;
+    set(x, y, z, AIR);
+    return id;
   }
 
-  /** The lowest block of the ceiling island in column (x, z), or -1 where the sky is open. */
-  function ceilingBottom(x, z) {
-    for (let y = 40; y < WY; y += 1) if (solidAt(x, y, z)) return y;
-    return -1;
+  /** Put a block in an empty cell; false when the cell is taken or outside the hollow. */
+  function place(x, y, z, id) {
+    if (!inside(x, y, z) || get(x, y, z) !== AIR) return false;
+    set(x, y, z, id);
+    return true;
   }
 
-  function plantTree(x, groundY, z, dir, random) {
-    const height = 4 + Math.floor(random() * 3);
+  /**
+   * Grow one tree. `kind` is 'pine' (tall and narrow), 'broad' (low and wide) or 'shrub' (a squat
+   * clump), `dir` is +1 for a tree standing on the floor and -1 for one hanging from the ceiling.
+   */
+  function plantTree(x, groundY, z, dir, random, kind = 'broad') {
+    // Ceiling trees wear rime, never floor green: the two worlds must not share a colour family.
+    const leafBlock = dir < 0 ? RIME : kind === 'pine' ? PINE : LEAF;
+    const height = kind === 'pine' ? 8 + Math.floor(random() * 4) : kind === 'shrub' ? 1 : 4 + Math.floor(random() * 3);
     for (let i = 1; i <= height; i += 1) if (get(x, groundY + dir * i, z) !== AIR) return false;
     for (let i = 1; i <= height; i += 1) set(x, groundY + dir * i, z, WOOD);
     const tip = groundY + dir * (height + 1);
-    for (let dy = -2; dy <= 2; dy += 1) {
-      for (let dz = -2; dz <= 2; dz += 1) {
-        for (let dx = -2; dx <= 2; dx += 1) {
+
+    if (kind === 'pine') {
+      for (const [dy, radius] of [[0, 2], [1, 2], [2, 1], [3, 1], [4, 0]]) {
+        for (let dz = -radius; dz <= radius; dz += 1) {
+          for (let dx = -radius; dx <= radius; dx += 1) {
+            if (Math.abs(dx) + Math.abs(dz) > radius) continue;
+            if (get(x + dx, tip + dir * dy, z + dz) !== AIR) continue;
+            set(x + dx, tip + dir * dy, z + dz, leafBlock);
+          }
+        }
+      }
+      return true;
+    }
+
+    const radius = kind === 'shrub' ? 1 : 2;
+    for (let dy = -1; dy <= (kind === 'shrub' ? 1 : 2); dy += 1) {
+      for (let dz = -radius; dz <= radius; dz += 1) {
+        for (let dx = -radius; dx <= radius; dx += 1) {
           const d2 = dx * dx + dy * dy * 1.15 + dz * dz;
-          if (d2 > 6.4) continue;
-          if (d2 > 4.2 && random() < 0.42) continue;
-          if (get(x + dx, tip + dy, z + dz) === AIR) set(x + dx, tip + dy, z + dz, LEAF);
+          if (d2 > (kind === 'shrub' ? 2.6 : 6.2)) continue;
+          if (d2 > 4.0 && random() < 0.42) continue;
+          if (get(x + dx, tip + dir * dy, z + dz) !== AIR) continue;
+          set(x + dx, tip + dir * dy, z + dz, leafBlock);
         }
       }
     }
@@ -83,7 +117,7 @@ export function createWorld() {
 
   /** Turn one cell into a shard. The caller has already made sure the cell is the right kind. */
   function addShard(x, y, z) {
-    if (get(x, y, z) === SHARD) return false;
+    if (state.shards.length >= SHARDS || get(x, y, z) === SHARD) return false;
     set(x, y, z, SHARD);
     state.shards.push({ x, y, z });
     return true;
@@ -101,18 +135,26 @@ export function createWorld() {
     const { fbm } = createNoise(seed);
     const cx = WX / 2;
     const cz = WZ / 2;
+    const hillX = cx + 15;
+    const hillZ = cz - 13;
 
-    // The floor island: a dome of rock with a grassy top and a ragged underside hanging into the void.
+    // The floor island: a valley at the spawn, a slope up to a broken rim, a cliff wall on one side
+    // and a hill tall enough to sight the beacon from.
     for (let x = 0; x < WX; x += 1) {
       for (let z = 0; z < WZ; z += 1) {
         const dx = (x - cx) / 41;
         const dz = (z - cz) / 41;
-        const rim = Math.sqrt(dx * dx + dz * dz) + fbm(x * 0.03 + 4.1, z * 0.03 - 2.7) * 0.13 + fbm(x * 0.1, z * 0.1) * 0.035;
+        const rim = Math.sqrt(dx * dx + dz * dz) + fbm(x * 0.03 + 4.1, z * 0.03 - 2.7) * 0.12 + fbm(x * 0.11, z * 0.11) * 0.045;
         if (rim > 1) continue;
         const edge = 1 - rim;
-        const surface = Math.round(WORLD.floorSurface + fbm(x * 0.045 + 11.3, z * 0.045 + 29.7) * 3.0 + fbm(x * 0.15, z * 0.15) * 0.7);
-        const depth = Math.round(3 + edge * edge * 15 + (fbm(x * 0.08 - 8.4, z * 0.08 + 6.2) * 0.5 + 0.5) * 4);
-        const bottom = Math.max(1, surface - depth);
+        const bowl = -2.4 * Math.exp(-Math.pow(rim / 0.34, 2));
+        const shoulder = 5 * smooth(0.58, 1, rim);
+        const wall = 12 * smooth(0.46, 0.86, -dx) * smooth(0.15, 0.5, rim);
+        const hill = 7 * Math.exp(-Math.pow(Math.hypot(x - hillX, z - hillZ) / 10, 2));
+        const detail = fbm(x * 0.045 + 11.3, z * 0.045 + 29.7) * 2.2 + fbm(x * 0.15, z * 0.15) * 0.55;
+        const surface = Math.max(17, Math.min(36, Math.round(WORLD.floorSurface + bowl + shoulder + wall + hill + detail)));
+        const depth = Math.round(3 + edge * edge * 20 + (fbm(x * 0.08 - 8.4, z * 0.08 + 6.2) * 0.5 + 0.5) * 4 + fbm(x * 0.2, z * 0.2) * 1.5);
+        const bottom = Math.max(1, surface - Math.min(depth, surface - 1));
         for (let y = bottom; y <= surface; y += 1) {
           const below = surface - y;
           let id = STONE;
@@ -125,80 +167,127 @@ export function createWorld() {
       }
     }
 
-    // The ceiling island: the floor seen in a mirror, its mossy underside the walkable surface.
-    const ccx = cx + 6;
-    const ccz = cz - 4;
+    // The ceiling island: a second world of cold basalt with a violet vein, its rime crust the
+    // walkable underside.
+    const ccx = cx + 4;
+    const ccz = cz - 3;
     for (let x = 0; x < WX; x += 1) {
       for (let z = 0; z < WZ; z += 1) {
-        const dx = (x - ccx) / 38;
-        const dz = (z - ccz) / 38;
-        const rim = Math.sqrt(dx * dx + dz * dz) + fbm(x * 0.032 - 6.3, z * 0.032 + 8.1) * 0.11 + fbm(x * 0.11, z * 0.11) * 0.03;
+        const dx = (x - ccx) / 39;
+        const dz = (z - ccz) / 39;
+        const rim = Math.sqrt(dx * dx + dz * dz) + fbm(x * 0.032 - 6.3, z * 0.032 + 8.1) * 0.1 + fbm(x * 0.11, z * 0.11) * 0.035;
         if (rim > 1) continue;
         const edge = 1 - rim;
-        const under = Math.round(WORLD.ceilingUnder + fbm(x * 0.05 + 55.2, z * 0.05 + 31.8) * 2.6);
-        const thickness = Math.round(5 + edge * edge * 11 + (fbm(x * 0.075 + 2.2, z * 0.075 - 1.4) * 0.5 + 0.5) * 3);
+        const under = Math.round(WORLD.ceilingUnder + fbm(x * 0.05 + 55.2, z * 0.05 + 31.8) * 3);
+        const thickness = Math.round(4 + edge * edge * 9 + (fbm(x * 0.075 + 2.2, z * 0.075 - 1.4) * 0.5 + 0.5) * 3);
         for (let y = under; y <= under + thickness; y += 1) {
           const above = y - under;
-          let id = STONE;
+          let id = BASALT;
           if (above === 0) id = MOSS;
-          else if (above <= 2) id = DIRT;
+          else if (above > 2 && fbm(x * 0.16 + z * 0.16, y * 0.22) > 0.42) id = AMETHYST;
           set(x, y, z, id);
         }
         state.ceilY[z * WX + x] = under;
       }
     }
 
-    // Floating islets in the hollow: little hanging islands to hop between, or under.
+    // Stalactites: an irregular underside so the ceiling reads as a roof, not as a field.
+    for (let i = 0; i < 700; i += 1) {
+      const x = Math.floor(random() * WX);
+      const z = Math.floor(random() * WZ);
+      const under = state.ceilY[z * WX + x];
+      if (!under || get(x, under, z) !== MOSS || get(x, under - 1, z) !== AIR) continue;
+      const drop = 1 + Math.floor(random() * 3);
+      for (let d = 1; d <= drop; d += 1) {
+        if (get(x, under - d, z) !== AIR) break;
+        set(x, under - d, z, d === drop && random() < 0.25 ? AMETHYST : BASALT);
+      }
+    }
+
+    // Floating islets in the hollow: little ceiling fragments to hop between, or under.
     for (let i = 0; i < 10; i += 1) {
       const angle = random() * Math.PI * 2;
       const radius = 9 + random() * 23;
       const ix = Math.round(cx + Math.cos(angle) * radius);
       const iz = Math.round(cz + Math.sin(angle) * radius);
-      const iy = 26 + Math.floor(random() * 8);
+      const iy = 28 + Math.floor(random() * 10);
       const rx = 1.6 + random() * 2.1;
-      const ry = 1.0 + random() * 1.3;
+      const ry = 1 + random() * 1.3;
       const rz = 1.6 + random() * 2.1;
       for (let dy = -3; dy <= 3; dy += 1) {
         for (let dz = -4; dz <= 4; dz += 1) {
           for (let dx = -4; dx <= 4; dx += 1) {
             if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) + (dz * dz) / (rz * rz) > 1) continue;
             if (get(ix + dx, iy + dy, iz + dz) !== AIR) continue;
-            const cap = dy > ry * 0.35;
-            set(ix + dx, iy + dy, iz + dz, cap ? MOSS : STONE);
+            set(ix + dx, iy + dy, iz + dz, dy > ry * 0.35 ? MOSS : BASALT);
           }
         }
       }
     }
 
-    // A clearing at the middle of the floor so the explorer always starts on open ground.
-    const spawnX = Math.round(cx);
-    const spawnZ = Math.round(cz);
-    const spawnY = state.floorY[spawnZ * WX + spawnX];
-    for (let dy = 0; dy <= 4; dy += 1) {
-      for (let dz = -2; dz <= 2; dz += 1) {
-        for (let dx = -2; dx <= 2; dx += 1) set(spawnX + dx, spawnY + dy, spawnZ + dz, AIR);
+    // Destinations first, so the scenery below can refuse to grow through them.
+    const sites = createLandmarks(api, random);
+
+    // A clearing at the spawn, on the valley floor a short walk from the beacon.
+    const spawnX = Math.round(cx + 7);
+    const spawnZ = Math.round(cz + 8);
+    const spawnY = state.floorY[spawnZ * WX + spawnX] || WORLD.floorSurface;
+    for (let dz = -2; dz <= 2; dz += 1) {
+      for (let dx = -2; dx <= 2; dx += 1) {
+        const x = spawnX + dx;
+        const z = spawnZ + dz;
+        for (let y = spawnY + 1; y <= spawnY + 5; y += 1) set(x, y, z, AIR);
+        set(x, spawnY, z, GRASS);
+        state.floorY[z * WX + x] = spawnY;
       }
     }
 
-    // Trees: growing up from the floor, and hanging down from the ceiling.
+    // A sightline is a corridor of open air kept between two landmarks, so each one frames the next.
+    const sightlines = [];
+    if (sites.spur && sites.beacon) sightlines.push([sites.spur, sites.beacon, 5]);
+    if (sites.arch && sites.beacon) sightlines.push([sites.arch, sites.beacon, 4]);
+    if (sites.tower && sites.beacon) sightlines.push([sites.tower, sites.beacon, 3]);
+    const onSightline = (x, z) => sightlines.some(([a, b, w]) => {
+      const vx = b.x - a.x;
+      const vz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / (vx * vx + vz * vz || 1)));
+      return Math.hypot(x - (a.x + vx * t), z - (a.z + vz * t)) < w;
+    });
+
+    const clear = (x, z, r) => {
+      if (sites.beacon && Math.hypot(x - sites.beacon.x, z - sites.beacon.z) < r + 3) return false;
+      if (sites.arch && Math.abs(x - sites.arch.x) < 3 && Math.abs(z - sites.arch.z) < 9) return false;
+      if (sites.tower && Math.hypot(x - sites.tower.x, z - sites.tower.z) < r + 4) return false;
+      if (sites.spur && Math.abs(x - sites.spur.x) < 10 && Math.abs(z - sites.spur.z) < 5) return false;
+      if (onSightline(x, z)) return false;
+      for (const pool of sites.pools) if (Math.hypot(x - pool.x, z - pool.z) < pool.radius + 2) return false;
+      return Math.abs(x - spawnX) > 4 || Math.abs(z - spawnZ) > 4;
+    };
+
+    // Trees: tall pines, broad canopies and shrubs, in a rhythm rather than a uniform scatter.
     let planted = 0;
-    for (let tries = 0; tries < 600 && planted < 16; tries += 1) {
+    for (let tries = 0; tries < 900 && planted < 20; tries += 1) {
       const x = 8 + Math.floor(random() * (WX - 16));
       const z = 8 + Math.floor(random() * (WZ - 16));
       const top = state.floorY[z * WX + x];
-      if (top <= 0 || get(x, top, z) !== GRASS) continue;
-      if (Math.abs(x - spawnX) < 6 && Math.abs(z - spawnZ) < 6) continue;
-      if (plantTree(x, top, z, 1, random)) planted += 1;
+      if (!top || get(x, top, z) !== GRASS || !clear(x, z, 3)) continue;
+      const kind = planted % 3 === 0 ? 'pine' : planted % 7 === 0 ? 'shrub' : 'broad';
+      if (plantTree(x, top, z, 1, random, kind)) planted += 1;
     }
     planted = 0;
-    for (let tries = 0; tries < 700 && planted < 12; tries += 1) {
+    for (let tries = 0; tries < 800 && planted < 12; tries += 1) {
       const x = 8 + Math.floor(random() * (WX - 16));
       const z = 8 + Math.floor(random() * (WZ - 16));
-      const under = ceilingBottom(x, z);
-      if (under < 0) continue;
-      if (Math.abs(x - spawnX) < 7 && Math.abs(z - spawnZ) < 7) continue;
-      if (plantTree(x, under, z, -1, random)) planted += 1;
+      const under = state.ceilY[z * WX + x];
+      if (!under || get(x, under, z) !== MOSS) continue;
+      if (Math.abs(x - spawnX) < 8 && Math.abs(z - spawnZ) < 8) continue;
+      // Nothing hangs in front of the beacon: its cage and its light shaft need open fog.
+      if (sites.beacon && Math.hypot(x - sites.beacon.x, z - sites.beacon.z) < 9) continue;
+      if (onSightline(x, z)) continue;
+      const kind = planted % 4 === 0 ? 'shrub' : 'broad';
+      if (plantTree(x, under, z, -1, random, kind)) planted += 1;
     }
+    if (sites.spur) plantTree(sites.spur.pine.x, sites.spur.pine.y, sites.spur.pine.z, 1, random, 'pine');
 
     // Six shards buried in the floor island, six hanging from the ceiling island.
     for (let i = 0; i < SHARDS / 2; i += 1) {
@@ -206,29 +295,37 @@ export function createWorld() {
         const x = 10 + Math.floor(random() * (WX - 20));
         const z = 10 + Math.floor(random() * (WZ - 20));
         const top = state.floorY[z * WX + x];
-        if (top <= 0) continue;
+        if (!top) continue;
         const y = top - 2 - Math.floor(random() * 3);
         const id = get(x, y, z);
         if (id !== STONE && id !== DIRT && id !== DEEP) continue;
         if (addShard(x, y, z)) break;
       }
     }
-    for (let i = 0; i < SHARDS / 2; i += 1) {
-      for (let tries = 0; tries < 300; tries += 1) {
-        const x = 10 + Math.floor(random() * (WX - 20));
-        const z = 10 + Math.floor(random() * (WZ - 20));
-        const under = state.ceilY[z * WX + x];
-        if (under <= 0) continue;
-        if (get(x, under, z) !== MOSS) continue;
-        if (get(x, under - 1, z) !== AIR) continue;
-        if (addShard(x, under - 1, z)) break;
-      }
+    // The first ceiling shard is placed on the beacon's sightline, so the goal and the twist share a frame.
+    const heroX = Math.round(cx + 8);
+    const heroZ = Math.round(cz + 3);
+    const heroUnder = state.ceilY[heroZ * WX + heroX];
+    if (heroUnder && get(heroX, heroUnder, heroZ) === MOSS && get(heroX, heroUnder - 1, heroZ) === AIR) {
+      addShard(heroX, heroUnder - 1, heroZ);
     }
-    // Whatever the dice did, every hollow holds exactly SHARDS shards.
+    const ceilingShards = () => state.shards.filter((shard) => shard.y > 36).length;
+    for (let tries = 0; tries < 900 && ceilingShards() < SHARDS / 2; tries += 1) {
+      const angle = random() * Math.PI * 2;
+      const radius = 7 + random() * 16;
+      const x = Math.round(cx + Math.cos(angle) * radius);
+      const z = Math.round(cz + Math.sin(angle) * radius);
+      const under = state.ceilY[z * WX + x];
+      if (!under || get(x, under, z) !== MOSS) continue;
+      if (get(x, under - 1, z) !== AIR || get(x, under - 2, z) !== AIR) continue;
+      addShard(x, under - 1, z);
+    }
+    // Whatever the dice did, every hollow holds exactly SHARDS shards, half up and half down.
     for (let x = 2; x < WX - 2 && state.shards.length < SHARDS; x += 3) {
       for (let z = 2; z < WZ - 2 && state.shards.length < SHARDS; z += 3) {
+        if (ceilingShards() >= SHARDS / 2) break;
         const under = state.ceilY[z * WX + x];
-        if (under > 0 && get(x, under, z) === MOSS && get(x, under - 1, z) === AIR) addShard(x, under - 1, z);
+        if (under && get(x, under, z) === MOSS && get(x, under - 1, z) === AIR) addShard(x, under - 1, z);
       }
     }
     for (let x = 2; x < WX - 2 && state.shards.length < SHARDS; x += 3) {
@@ -249,29 +346,16 @@ export function createWorld() {
           const px = x + dx;
           const pz = z + dz;
           const top = state.floorY[pz * WX + px];
-          if (top <= 0) continue;
+          if (!top) continue;
           if (!solidAt(px, top, pz)) continue;
           set(px, top, pz, ASH);
         }
       }
     }
 
+    state.spawn = { x: spawnX, z: spawnZ };
+    state.heroShard = { x: heroX, y: heroUnder - 1, z: heroZ };
     for (let cz2 = 0; cz2 < chunksZ; cz2 += 1) for (let cx2 = 0; cx2 < chunksX; cx2 += 1) dirty.add(cz2 * chunksX + cx2);
-  }
-
-  /** Dig one cell out; returns the block that was there, or AIR when the cell is already empty. */
-  function dig(x, y, z) {
-    const id = get(x, y, z);
-    if (id === AIR) return AIR;
-    set(x, y, z, AIR);
-    return id;
-  }
-
-  /** Put a block in an empty cell; false when the cell is taken or outside the hollow. */
-  function place(x, y, z, id) {
-    if (!inside(x, y, z) || get(x, y, z) !== AIR) return false;
-    set(x, y, z, id);
-    return true;
   }
 
   /** The twist's second half: loose ash pours one block at a time toward gravity (`dir` -1 down, +1 up). */
@@ -302,15 +386,6 @@ export function createWorld() {
     }
     return fell;
   }
-
-  const FACES = [
-    { n: [1, 0, 0], t: 1 },
-    { n: [-1, 0, 0], t: 1 },
-    { n: [0, 1, 0], t: 0 },
-    { n: [0, -1, 0], t: 2 },
-    { n: [0, 0, 1], t: 1 },
-    { n: [0, 0, -1], t: 1 },
-  ];
 
   /** The first solid block along a ray, with the face it was entered through, within `reach` blocks. */
   function raycast(ox, oy, oz, dx, dy, dz, reach) {
@@ -363,30 +438,49 @@ export function createWorld() {
     return null;
   }
 
-  /** The nearest shard block still in the world, for the HUD's compass. */
-  function nearestShard(x, y, z) {
+  /**
+   * The nearest shard block still in the world, for the HUD's compass. With `gravityDir` +1 the
+   * compass points at the hanging shards, with -1 at the buried ones.
+   */
+  function nearestShard(x, y, z, gravityDir = -1) {
     let best = null;
+    let fallback = null;
     let bestDist = Infinity;
+    let fallbackDist = Infinity;
     for (const shard of state.shards) {
       if (get(shard.x, shard.y, shard.z) !== SHARD) continue;
       const dist = Math.hypot(shard.x + 0.5 - x, shard.y + 0.5 - y, shard.z + 0.5 - z);
+      if (dist < fallbackDist) {
+        fallbackDist = dist;
+        fallback = shard;
+      }
+      const above = shard.y > 36;
+      if (above !== gravityDir > 0) continue;
       if (dist < bestDist) {
         bestDist = dist;
         best = shard;
       }
     }
-    return best ? { ...best, dist: bestDist } : null;
+    const found = best ?? fallback;
+    return found ? { ...found, dist: best ? bestDist : fallbackDist } : null;
   }
 
   function spawnPoint() {
-    const x = Math.round(WX / 2);
-    const z = Math.round(WZ / 2);
-    const top = state.floorY[z * WX + x] || floorTop(x, z);
-    return { x: x + 0.5, y: top + 1.02, z: z + 0.5 };
+    const { x, z } = state.spawn ?? { x: Math.round(WX / 2), z: Math.round(WZ / 2) };
+    return { x: x + 0.5, y: (state.floorY[z * WX + x] || WORLD.floorSurface) + 1.02, z: z + 0.5 };
   }
 
-  return {
-    get, set, dig, place, solid: solidAt, generate, settle, raycast, nearestShard, spawnPoint,
+  /** Light `count` of the beacon's twelve segments; the goal grows a ring for every shard. */
+  function setBeaconProgress(count) {
+    const beacon = state.sites?.beacon;
+    if (!beacon) return;
+    const lit = Math.max(0, Math.min(SHARDS, count));
+    beacon.lit = lit;
+    beacon.segments.forEach((segment, i) => set(segment.x, segment.y, segment.z, i < lit ? BEACON_LIT : BEACON_STONE));
+  }
+
+  const api = {
+    get, set, dig, place, solid: solidAt, generate, settle, raycast, nearestShard, spawnPoint, setBeaconProgress,
     takeDirty() {
       const keys = [...dirty];
       dirty.clear();
@@ -399,6 +493,6 @@ export function createWorld() {
     chunkSize: CH,
     chunksX,
     chunksZ,
-    faces: FACES,
   };
+  return api;
 }

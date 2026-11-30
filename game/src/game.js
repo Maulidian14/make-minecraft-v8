@@ -2,7 +2,7 @@
 // ceiling, the shards, the score, and how a run is won (every shard) or lost (the void). One step
 // advances the explorer, the ash, the flux, the mining and building the mouse asked for.
 import {
-  AIR, BLOCKS, FLUX, HOTBAR, LEAF, PACK_MAX, PLAYER, SCORE, SAVE_KEY, SHARD, SHARDS, START_PACK, WORLD,
+  AIR, BEACON, BLOCKS, FLIP, FLUX, FOG, HOTBAR, LEAF, PACK_MAX, PLAYER, SCORE, SAVE_KEY, SHARD, SHARDS, START_PACK, WORLD,
 } from './config.js';
 import { createPlayer } from './player.js';
 import { createWorld } from './world.js';
@@ -51,6 +51,8 @@ export function createGame(fx) {
     message: '',
     aim: null,
     best: readBest(),
+    roll: 0,
+    flash: 0,
   };
   let mineTimer = 0;
   let placeTimer = 0;
@@ -70,6 +72,20 @@ export function createGame(fx) {
     camera.z = eye.z;
     camera.yaw = player.body.yaw;
     camera.pitch = player.body.pitch;
+    camera.roll = run.roll;
+  }
+
+  /** Where the beacon's light sits: the middle of its cage, above the lattice. */
+  function beaconLight() {
+    const beacon = world.worldState.sites?.beacon;
+    if (!beacon) return null;
+    return { x: beacon.x + 0.5, y: beacon.y + BEACON.height + 4, z: beacon.z + 0.5 };
+  }
+
+  /** The goal's state: n lit segments in the lattice and a glow around the cage that grows with them. */
+  function updateGoal() {
+    world.setBeaconProgress(run.shards);
+    fx.setGoal(beaconLight(), run.shards);
   }
 
   function titlePose(time) {
@@ -83,13 +99,14 @@ export function createGame(fx) {
     const dz = 48 - camera.z;
     camera.yaw = Math.atan2(dx, -dz);
     camera.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+    camera.roll = 0;
   }
 
   function begin(seed) {
     world.generate(seed);
     player.spawn(world.spawnPoint());
-    player.body.yaw = 0.9;
-    player.body.pitch = 0.02;
+    player.body.yaw = -Math.PI / 2;
+    player.body.pitch = 0.12;
     Object.assign(run, {
       mode: MODE_PLAY,
       seed,
@@ -105,16 +122,19 @@ export function createGame(fx) {
       dug: 0,
       message: '',
       aim: null,
+      roll: 0,
+      flash: 0,
     });
     mineTimer = 0;
     placeTimer = 0;
     warnTimer = 0;
     fx.clear();
     fx.setBeacons(world.worldState.shards);
+    fx.setLightPools(world.worldState.sites?.crystals ?? []);
+    updateGoal();
     updateCamera();
     emit('sound', { name: 'click' });
-    emit('toast', { text: 'Twelve lumen shards hide in the hollow', kind: 'info', life: 3.4 });
-    emit('toast', { text: 'Six sleep in the floor, six hang from the ceiling', kind: 'info', life: 4.4 });
+    emit('toast', { text: 'Light the beacon: twelve shards, six in the floor and six in the ceiling', kind: 'info', life: 4.2 });
   }
 
   function enterTitle() {
@@ -139,6 +159,8 @@ export function createGame(fx) {
     player.flip();
     body.vy = body.gravityDir * 2.6;
     run.inverted = body.gravityDir > 0;
+    run.roll = (run.inverted ? 1 : -1) * FLIP.roll;
+    run.flash = 1;
     const eye = player.eye();
     fx.flipBurst(eye.x, eye.y - 0.9, eye.z, run.inverted);
     emit('sound', { name: run.inverted ? 'flip' : 'unflip' });
@@ -185,6 +207,7 @@ export function createGame(fx) {
       run.flux = Math.min(FLUX.max, run.flux + FLUX.shardGain);
       fx.shardBurst(aim.x, aim.y, aim.z);
       fx.setBeacons(world.worldState.shards.filter((s) => world.get(s.x, s.y, s.z) === SHARD));
+      updateGoal();
       emit('sound', { name: 'shard' });
       emit('toast', { text: `${run.inverted ? 'Ceiling shard' : 'Shard'} +${points}   ${run.shards}/${SHARDS}`, kind: 'shard' });
       if (run.shards >= SHARDS) win();
@@ -241,6 +264,8 @@ export function createGame(fx) {
     if (run.mode !== MODE_PLAY) return;
     run.time += dt;
     if (warnTimer > 0) warnTimer -= dt;
+    run.roll *= Math.exp(-dt / (FLIP.settle * 0.34));
+    run.flash = Math.max(0, run.flash - dt / FLIP.flash);
 
     if (controls.flip) flipGravity(false);
 
@@ -290,9 +315,12 @@ export function createGame(fx) {
     };
   }
 
-  world.generate(20261129);
+  world.generate(WORLD.seed);
   player.spawn(world.spawnPoint());
+  world.setBeaconProgress(0);
   fx.setBeacons(world.worldState.shards);
+  fx.setLightPools(world.worldState.sites?.crystals ?? []);
+  fx.setGoal(beaconLight(), 0);
   enterTitle();
 
   return {
@@ -300,6 +328,7 @@ export function createGame(fx) {
     player,
     run,
     camera,
+    fog: FOG.floor,
     begin,
     enterTitle,
     step,
@@ -311,6 +340,8 @@ export function createGame(fx) {
     titlePose,
     lose,
     updateCamera,
+    updateGoal,
+    beaconLight,
     takeEvents,
   };
 }
